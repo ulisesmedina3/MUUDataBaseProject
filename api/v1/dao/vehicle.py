@@ -320,7 +320,7 @@ def get_current_location(connection: Any, vehicle_id: int) -> dict[str, Any] | N
             """
             SELECT v.vehicle_id, v.plate_number, vs.name,
                    vk.name, ft.name, vt.emissions_rating,
-                   lp.ts, ST_AsGeoJSON(lp.geom),
+                   lp.ping_id, lp.ts, ST_AsGeoJSON(lp.geom),
                    lp.speed_kph, lp.heading_deg
             FROM vehicle AS v
             LEFT JOIN vehicle_status AS vs
@@ -332,7 +332,7 @@ def get_current_location(connection: Any, vehicle_id: int) -> dict[str, Any] | N
             LEFT JOIN fuel_type AS ft
               ON ft.fuel_type_id = vt.fuel_type_id
             LEFT JOIN LATERAL (
-                SELECT ts, geom, speed_kph, heading_deg
+                SELECT ping_id, ts, geom, speed_kph, heading_deg
                 FROM location_ping
                 WHERE vehicle_id = v.vehicle_id
                 ORDER BY ts DESC, ping_id DESC
@@ -346,7 +346,7 @@ def get_current_location(connection: Any, vehicle_id: int) -> dict[str, Any] | N
 
     if row is None:
         raise VehicleNotFoundError
-    if row[6] is None:
+    if row[7] is None:
         return None
 
     return {
@@ -356,8 +356,9 @@ def get_current_location(connection: Any, vehicle_id: int) -> dict[str, Any] | N
         "vehicle_type": row[3],
         "fuel_type": row[4],
         "emissions_rating": row[5],
-        "last_ts": format_timestamp(row[6]),
-        "last_geom": json.loads(row[7]),
-        "speed_kph": row[8],
-        "heading_deg": row[9],
+        "ping_id": row[6],
+        "last_ts": format_timestamp(row[7]),
+        "last_geom": json.loads(row[8]),
+        "speed_kph": row[9],
+        "heading_deg": row[10],
     }
