@@ -93,6 +93,15 @@ def get_parking_areas(
         pool.putconn(connection)
 
 
+@router.get("/geometries")
+def get_parking_area_geometries(request: Request):
+    pool, connection = _connection(request)
+    try:
+        return ParkingAreaDAO.get_parking_area_geometries(connection)
+    finally:
+        pool.putconn(connection)
+
+
 @router.get("/{parking_area_id}")
 def get_parking_area(request: Request, parking_area_id: int):
     if parking_area_id <= 0:
@@ -115,6 +124,7 @@ def get_parking_area(request: Request, parking_area_id: int):
             detail=f"Parking area with ID {parking_area_id} not found.",
         )
     return parking_area
+
 
 @router.put("/{parking_area_id}")
 def update_parking_area(
