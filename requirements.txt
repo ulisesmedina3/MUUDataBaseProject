@@ -5,3 +5,6 @@ gunicorn
 pandas
 pyarrow
 streamlit
+streamlit-folium
+folium
+requests
