@@ -284,6 +284,28 @@ class ParkingAreaDAO:
         )
 
     @staticmethod
+    def get_parking_area_geometries(
+        conn: Any,
+    ) -> list[dict[str, Any]]:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT parking_area_id, ST_AsGeoJSON(geom)
+                FROM parking_area
+                ORDER BY parking_area_id
+                """,
+            )
+            rows = cursor.fetchall()
+
+        return [
+            {
+                "parking_area_id": row[0],
+                "geom": json.loads(row[1]) if row[1] is not None else None,
+            }
+            for row in rows
+        ]
+
+    @staticmethod
     def delete_parking_area_by_id(conn: Any, parking_area_id: int) -> bool:
         with conn:
             with conn.cursor() as cursor:
