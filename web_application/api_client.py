@@ -3,10 +3,11 @@ import os
 import requests
 
 
+# Remove any trailing slash from the base URL.
 API_BASE_URL = os.getenv(
     "API_BASE_URL",
     "https://muudatabaseproject.onrender.com",
-)
+).rstrip("/")
 
 
 def get_road_segments(bbox=None):
@@ -14,22 +15,19 @@ def get_road_segments(bbox=None):
 
     url = f"{API_BASE_URL}/api/v1/road-segment/geojson"
 
-    # Query parameters sent to the REST API.
     params = {"limit": 15000}
 
-    # Only send a bounding box if one was provided.
+    # Include the bounding box when a filter is active.
     if bbox is not None:
         params["bbox"] = bbox
 
-    # Send an HTTP GET request to FastAPI.
+    # Request road segment data from FastAPI.
     response = requests.get(
         url,
         params=params,
         timeout=60,
     )
 
-    # Raise an exception if the request failed.
     response.raise_for_status()
 
-    # Convert the JSON response into a Python dictionary.
     return response.json()
