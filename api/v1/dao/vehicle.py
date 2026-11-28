@@ -332,7 +332,7 @@ def get_current_location(connection: Any, vehicle_id: int) -> dict[str, Any] | N
             LEFT JOIN fuel_type AS ft
               ON ft.fuel_type_id = vt.fuel_type_id
             LEFT JOIN LATERAL (
-                SELECT ts, geom, speed_kph, heading_deg
+                SELECT ping_id, ts, geom, speed_kph, heading_deg
                 FROM location_ping
                 WHERE vehicle_id = v.vehicle_id
                 ORDER BY ts DESC, ping_id DESC
