@@ -1,6 +1,6 @@
 import html
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import folium
@@ -17,6 +17,14 @@ API_BASE_URL = os.getenv(
 ).rstrip("/")
 REQUEST_TIMEOUT = 30
 PAGE_SIZE = 1000
+TRIP_COLORS = [
+    "#168bd2",
+    "#8a2be2",
+    "#ff8c00",
+    "#008b8b",
+    "#c71585",
+    "#6b8e23",
+]
 # Inclusive timestamp limits found in the supplied location-ping dataset (UTC).
 DATASET_START_TS = datetime(2025, 10, 25, 18, 56, 16)
 DATASET_END_TS = datetime(2026, 2, 17, 4, 0, 9)
@@ -74,24 +82,52 @@ def _fetch_paginated_items(
         offset += len(page)
 
 
+def _parse_api_timestamp(value: Any) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("The API returned a missing or invalid timestamp")
+
+    try:
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"The API returned an invalid timestamp: {value}") from exc
+
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    return timestamp.astimezone(timezone.utc)
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def _fetch_vehicle_breadcrumb(
     vehicle_id: int,
     start_ts: datetime,
     end_ts: datetime,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    time_params = {
+    ping_params = {
         "from_ts": start_ts.isoformat(),
         "to_ts": end_ts.isoformat(),
     }
     pings = _fetch_paginated_items(
         f"{API_BASE_URL}/vehicles/{vehicle_id}/pings",
-        time_params,
+        ping_params,
     )
-    # The trips endpoint filters by trip start time, not by interval overlap.
-    trips = _fetch_paginated_items(
+    # Fetch earlier-starting trips too, so trips overlapping the window aren't missed.
+    trip_candidates = _fetch_paginated_items(
         f"{API_BASE_URL}/vehicles/{vehicle_id}/trips",
-        time_params,
+        {"to_ts": end_ts.isoformat()},
     )
+    window_start = _as_utc(start_ts)
+    window_end = _as_utc(end_ts)
+    trips = [
+        trip
+        for trip in trip_candidates
+        if _parse_api_timestamp(trip.get("start_ts")) <= window_end
+        and _parse_api_timestamp(trip.get("end_ts")) >= window_start
+    ]
     return pings, trips
 
 
@@ -106,6 +142,7 @@ def _render_vehicle_breadcrumb(
 
     trail: list[dict[str, Any]] = []
     coordinates: list[list[float]] = []
+    ping_timestamps: list[datetime] = []
     # The API orders pings by timestamp, then ping ID; keep that order for the line.
     for ping in pings:
         geometry = ping.get("geom")
@@ -123,69 +160,145 @@ def _render_vehicle_breadcrumb(
             )
 
         longitude, latitude = point
+        timestamp = ping.get("ts")
+        ping_timestamps.append(_parse_api_timestamp(timestamp))
         # GeoJSON uses [lon, lat]; Folium expects [lat, lon].
         coordinates.append([latitude, longitude])
         trail.append(
             {
                 "ping_id": ping.get("ping_id"),
-                "timestamp": ping.get("ts"),
+                "timestamp": timestamp,
                 "latitude": latitude,
                 "longitude": longitude,
+                "trip_id": None,
             }
         )
 
-    trip_ids = [trip["trip_id"] for trip in trips if "trip_id" in trip]
-    if trip_ids:
+    trip_routes: list[dict[str, Any]] = []
+    ping_trip_ids: list[list[Any]] = [[] for _ in trail]
+    for trip in trips:
+        trip_id = trip.get("trip_id")
+        if trip_id is None:
+            raise ValueError("The trips API returned a trip without a trip_id")
+
+        trip_start = _parse_api_timestamp(trip.get("start_ts"))
+        trip_end = _parse_api_timestamp(trip.get("end_ts"))
+        if trip_end < trip_start:
+            raise ValueError(f"Trip {trip_id} has an invalid time range")
+
+        ping_indices = [
+            index
+            for index, timestamp in enumerate(ping_timestamps)
+            if trip_start <= timestamp <= trip_end
+        ]
+        if not ping_indices:
+            continue
+
+        trip_routes.append({"trip_id": trip_id, "ping_indices": ping_indices})
+        for index in ping_indices:
+            ping_trip_ids[index].append(trip_id)
+
+    for ping, associated_trip_ids in zip(trail, ping_trip_ids):
+        if associated_trip_ids:
+            ping["trip_id"] = ", ".join(
+                str(trip_id) for trip_id in associated_trip_ids
+            )
+
+    if trip_routes:
         st.write(
-            "Associated trip ID(s) (trip start within the selected time range): "
-            + ", ".join(str(trip_id) for trip_id in trip_ids)
+            "Trips with pings in this range: "
+            + ", ".join(str(route["trip_id"]) for route in trip_routes)
         )
     else:
-        st.info("No trips start within the selected time range.")
+        st.info("No pings in this range matched a trip interval.")
 
     st.subheader(f"Vehicle {vehicle_id} Breadcrumb ({len(trail)} pings)")
     breadcrumb_map = folium.Map(
-        location=coordinates[0],
+        location=[
+            sum(point[0] for point in coordinates) / len(coordinates),
+            sum(point[1] for point in coordinates) / len(coordinates),
+        ],
         zoom_start=14,
         control_scale=True,
     )
-    if len(coordinates) > 1:
-        folium.PolyLine(
-            coordinates,
-            color="#168bd2",
-            weight=5,
-            opacity=0.85,
-            tooltip="Vehicle breadcrumb",
-        ).add_to(breadcrumb_map)
-        breadcrumb_map.fit_bounds(coordinates, padding=(24, 24))
-
-    endpoint_indices = [0] if len(trail) == 1 else [0, len(trail) - 1]
-    for index in endpoint_indices:
-        ping = trail[index]
-        is_start = index == 0
-        endpoint_label = (
-            "Start / End"
-            if len(trail) == 1
-            else "Start" if is_start else "End"
+    for route_index, route in enumerate(trip_routes):
+        trip_id = route["trip_id"]
+        ping_indices = route["ping_indices"]
+        route_color = TRIP_COLORS[route_index % len(TRIP_COLORS)]
+        trip_layer = folium.FeatureGroup(
+            name=f"Trip {trip_id} ({len(ping_indices)} pings)"
         )
-        folium.CircleMarker(
-            location=coordinates[index],
-            radius=7,
-            color="white",
-            weight=2,
-            fill=True,
-            fill_color="green" if is_start else "red",
-            fill_opacity=1,
-            tooltip=endpoint_label,
-            popup=folium.Popup(
-                (
-                    f"<b>{endpoint_label}</b><br>"
-                    f"<b>Ping ID:</b> {html.escape(str(ping['ping_id']))}<br>"
-                    f"<b>Timestamp:</b> {html.escape(str(ping['timestamp']))}"
+        route_coordinates = [coordinates[index] for index in ping_indices]
+        if len(route_coordinates) > 1:
+            folium.PolyLine(
+                route_coordinates,
+                color=route_color,
+                weight=5,
+                opacity=0.85,
+                tooltip=f"Trip {trip_id}",
+            ).add_to(trip_layer)
+
+        endpoint_indices = (
+            [ping_indices[0]]
+            if len(ping_indices) == 1
+            else [ping_indices[0], ping_indices[-1]]
+        )
+        for endpoint_index in endpoint_indices:
+            ping = trail[endpoint_index]
+            is_start = endpoint_index == ping_indices[0]
+            endpoint_label = (
+                "Only ping in range"
+                if len(ping_indices) == 1
+                else "First ping in range" if is_start else "Last ping in range"
+            )
+            folium.CircleMarker(
+                location=coordinates[endpoint_index],
+                radius=7,
+                color="white",
+                weight=2,
+                fill=True,
+                fill_color="green" if is_start else "red",
+                fill_opacity=1,
+                tooltip=f"Trip {trip_id}: {endpoint_label}",
+                popup=folium.Popup(
+                    (
+                        f"<b>Trip ID:</b> {html.escape(str(trip_id))}<br>"
+                        f"<b>{endpoint_label}</b><br>"
+                        f"<b>Ping ID:</b> {html.escape(str(ping['ping_id']))}<br>"
+                        f"<b>Timestamp:</b> {html.escape(str(ping['timestamp']))}"
+                    ),
+                    max_width=320,
                 ),
-                max_width=320,
-            ),
-        ).add_to(breadcrumb_map)
+            ).add_to(trip_layer)
+        trip_layer.add_to(breadcrumb_map)
+
+    assigned_indices = {
+        index
+        for route in trip_routes
+        for index in route["ping_indices"]
+    }
+    unassigned_indices = [
+        index for index in range(len(trail)) if index not in assigned_indices
+    ]
+    if unassigned_indices:
+        unassigned_layer = folium.FeatureGroup(
+            name=f"Unmatched pings ({len(unassigned_indices)})"
+        )
+        for index in unassigned_indices:
+            folium.CircleMarker(
+                location=coordinates[index],
+                radius=3,
+                color="#777777",
+                fill=True,
+                fill_color="#777777",
+                fill_opacity=0.7,
+                tooltip="Ping not matched to a trip",
+            ).add_to(unassigned_layer)
+        unassigned_layer.add_to(breadcrumb_map)
+
+    if len(coordinates) > 1:
+        breadcrumb_map.fit_bounds(coordinates, padding=(24, 24))
+    folium.LayerControl(collapsed=False).add_to(breadcrumb_map)
 
     st_folium(
         breadcrumb_map,
@@ -200,7 +313,7 @@ def _render_vehicle_breadcrumb(
 st.title("Vehicle Breadcrumb")
 st.caption(
     "Enter a vehicle and a UTC time range to draw its location-ping trail. "
-    "Trip IDs are retrieved for trips starting within that range."
+    "Pings are grouped into separate trip trails; unmatched pings are shown without connecting lines."
 )
 st.caption(
     "Available dataset range (UTC): "
