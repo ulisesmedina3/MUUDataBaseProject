@@ -1,4 +1,3 @@
-import html
 import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -28,7 +27,9 @@ VEHICLE_MARKER_HTML = """
 """
 
 
-def _get_json(url: str, params: dict[str, int] | None = None) -> dict[str, Any]:
+def _get_json(
+    url: str, params: dict[str, int] | None = None
+) -> dict[str, Any]:
     response = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
     payload = response.json()
