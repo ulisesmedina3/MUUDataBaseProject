@@ -13,10 +13,25 @@ API_URL = (
 
 PAGE_SIZE = 15000
 
+# Initial map configuration.
 DEFAULT_CENTER = [18.209356, -67.141008]
 DEFAULT_ZOOM = 14
-DEFAULT_BBOX = "-67.16,18.19,-67.13,18.22"
 
+# Zoom restrictions.
+MIN_ZOOM = 12
+MAX_ZOOM = 19
+
+# Geographic boundaries.
+MIN_LAT = 18.12627578316889
+MAX_LAT = 18.30564012225866
+
+MIN_LON = -67.2356414794922
+MAX_LON = -66.9939422607422
+
+# Initial search area.
+DEFAULT_BBOX = (
+    "-67.16,18.19,-67.13,18.22"
+)
 
 st.title("Road Segments")
 
@@ -100,6 +115,22 @@ m = folium.Map(
     location=DEFAULT_CENTER,
     zoom_start=DEFAULT_ZOOM,
     tiles="OpenStreetMap",
+
+    # Restrict zoom levels.
+    min_zoom=MIN_ZOOM,
+    max_zoom=MAX_ZOOM,
+
+    # Enable geographic boundaries.
+    max_bounds=True,
+
+    # Define the permitted geographic region.
+    min_lat=MIN_LAT,
+    max_lat=MAX_LAT,
+    min_lon=MIN_LON,
+    max_lon=MAX_LON,
+
+    # Prevent dragging beyond the map boundaries.
+    max_bounds_viscosity=1.0,
 )
 
 
