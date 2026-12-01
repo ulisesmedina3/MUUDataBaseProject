@@ -1,3 +1,4 @@
+import html
 import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -74,6 +75,7 @@ def fetch_latest_vehicle_pings() -> list[dict[str, Any]]:
             break
         offset += len(page)
 
+    # Cap concurrent requests rather than sending one request per vehicle.
     with ThreadPoolExecutor(max_workers=8) as executor:
         locations = list(executor.map(_fetch_current_location, vehicles))
     return [location for location in locations if location is not None]
@@ -120,6 +122,7 @@ for ping in latest_pings:
         and min_lon <= coordinates[0] <= max_lon
         and min_lat <= coordinates[1] <= max_lat
     ):
+        # GeoJSON uses [lon, lat]; Leaflet locations use [lat, lon].
         visible_pings.append(
             {
                 "vehicle_id": ping["vehicle_id"],

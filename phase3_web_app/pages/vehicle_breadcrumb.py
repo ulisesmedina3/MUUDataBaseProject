@@ -1,6 +1,6 @@
 import html
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any
 
 import folium
@@ -17,6 +17,9 @@ API_BASE_URL = os.getenv(
 ).rstrip("/")
 REQUEST_TIMEOUT = 30
 PAGE_SIZE = 1000
+# Inclusive timestamp limits found in the supplied location-ping dataset (UTC).
+DATASET_START_TS = datetime(2025, 10, 25, 18, 56, 16)
+DATASET_END_TS = datetime(2026, 2, 17, 4, 0, 9)
 
 
 def _get_json(
@@ -38,6 +41,8 @@ def _fetch_paginated_items(
     items: list[dict[str, Any]] = []
     offset = 0
 
+    # Keep fetching pages until the API's count is satisfied; otherwise long trails
+    # are truncated.
     while True:
         payload = _get_json(
             url,
@@ -80,6 +85,7 @@ def _fetch_vehicle_breadcrumb(
         f"{API_BASE_URL}/vehicles/{vehicle_id}/pings",
         time_params,
     )
+    # The trips endpoint filters by trip start time, not by interval overlap.
     trips = _fetch_paginated_items(
         f"{API_BASE_URL}/vehicles/{vehicle_id}/trips",
         time_params,
@@ -98,6 +104,7 @@ def _render_vehicle_breadcrumb(
 
     trail: list[dict[str, Any]] = []
     coordinates: list[list[float]] = []
+    # The API orders pings by timestamp, then ping ID; keep that order for the line.
     for ping in pings:
         geometry = ping.get("geom")
         point = geometry.get("coordinates") if isinstance(geometry, dict) else None
@@ -114,6 +121,7 @@ def _render_vehicle_breadcrumb(
             )
 
         longitude, latitude = point
+        # GeoJSON uses [lon, lat]; Folium expects [lat, lon].
         coordinates.append([latitude, longitude])
         trail.append(
             {
@@ -191,7 +199,11 @@ st.caption(
     "Enter a vehicle and a UTC time range to draw its location-ping trail. "
     "Trip IDs are retrieved for trips starting within that range."
 )
-default_end = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+st.caption(
+    "Available dataset range (UTC): "
+    f"{DATASET_START_TS:%Y-%m-%d %H:%M:%S} to "
+    f"{DATASET_END_TS:%Y-%m-%d %H:%M:%S}."
+)
 
 with st.form("vehicle_breadcrumb_form"):
     vehicle_id = st.number_input(
@@ -203,11 +215,15 @@ with st.form("vehicle_breadcrumb_form"):
     start_col, end_col = st.columns(2)
     start_ts = start_col.datetime_input(
         "Start timestamp (UTC)",
-        value=default_end - timedelta(hours=1),
+        value=DATASET_START_TS,
+        min_value=DATASET_START_TS,
+        max_value=DATASET_END_TS,
     )
     end_ts = end_col.datetime_input(
         "End timestamp (UTC)",
-        value=default_end,
+        value=DATASET_END_TS,
+        min_value=DATASET_START_TS,
+        max_value=DATASET_END_TS,
     )
     submitted = st.form_submit_button("Show Breadcrumb", type="primary")
 
