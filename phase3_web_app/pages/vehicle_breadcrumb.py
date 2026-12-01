@@ -20,6 +20,8 @@ PAGE_SIZE = 1000
 # Inclusive timestamp limits found in the supplied location-ping dataset (UTC).
 DATASET_START_TS = datetime(2025, 10, 25, 18, 56, 16)
 DATASET_END_TS = datetime(2026, 2, 17, 4, 0, 9)
+# Keep the submitted trail across reruns triggered by the Streamlit map component.
+BREADCRUMB_RESULT_KEY = "vehicle_breadcrumb_result"
 
 
 def _get_json(
@@ -190,6 +192,7 @@ def _render_vehicle_breadcrumb(
         use_container_width=True,
         height=600,
         key="vehicle_breadcrumb_map",
+        returned_objects=[],
     )
     st.dataframe(trail, use_container_width=True, hide_index=True)
 
@@ -229,6 +232,7 @@ with st.form("vehicle_breadcrumb_form"):
 
 if submitted:
     if start_ts >= end_ts:
+        st.session_state.pop(BREADCRUMB_RESULT_KEY, None)
         st.error("The start timestamp must be earlier than the end timestamp.")
     else:
         try:
@@ -238,6 +242,23 @@ if submitted:
                     start_ts,
                     end_ts,
                 )
-                _render_vehicle_breadcrumb(int(vehicle_id), pings, trips)
+            st.session_state[BREADCRUMB_RESULT_KEY] = {
+                "vehicle_id": int(vehicle_id),
+                "pings": pings,
+                "trips": trips,
+            }
         except (requests.RequestException, ValueError) as exc:
+            st.session_state.pop(BREADCRUMB_RESULT_KEY, None)
             st.error(f"Could not load vehicle breadcrumb: {exc}")
+
+breadcrumb_result = st.session_state.get(BREADCRUMB_RESULT_KEY)
+if breadcrumb_result is not None:
+    try:
+        _render_vehicle_breadcrumb(
+            breadcrumb_result["vehicle_id"],
+            breadcrumb_result["pings"],
+            breadcrumb_result["trips"],
+        )
+    except ValueError as exc:
+        st.session_state.pop(BREADCRUMB_RESULT_KEY, None)
+        st.error(f"Could not display vehicle breadcrumb: {exc}")
