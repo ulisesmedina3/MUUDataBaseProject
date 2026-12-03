@@ -18,6 +18,8 @@ API_BASE_URL = os.getenv(
     "MUU_API_BASE_URL",
     "https://muudatabaseproject.onrender.com/api/v1",
 ).rstrip("/")
+if not API_BASE_URL.endswith("/api/v1"):
+    API_BASE_URL = f"{API_BASE_URL}/api/v1"
 API_URL = f"{API_BASE_URL}/road-segments/geojson"
 
 PAGE_SIZE = 15000

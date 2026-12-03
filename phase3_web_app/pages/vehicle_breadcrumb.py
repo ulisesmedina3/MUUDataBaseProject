@@ -18,6 +18,8 @@ API_BASE_URL = os.getenv(
     "MUU_API_BASE_URL",
     "https://muudatabaseproject.onrender.com/api/v1",
 ).rstrip("/")
+if not API_BASE_URL.endswith("/api/v1"):
+    API_BASE_URL = f"{API_BASE_URL}/api/v1"
 REQUEST_TIMEOUT = 30
 PAGE_SIZE = 1000
 TRIP_COLORS = [
