@@ -82,7 +82,7 @@ app.include_router(location_ping_router)
 app.include_router(trip_router)
 app.include_router(driver_router)
 app.include_router(vehicle_trips_router)
-app.include_router(users_router)
+#app.include_router(users_router)
 
 
 @app.exception_handler(RequestValidationError)
