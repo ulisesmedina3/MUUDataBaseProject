@@ -3,7 +3,8 @@ import streamlit as st
 st.set_page_config(page_title="MUU Data Portal")
 
 pages = [
-    st.Page("pages/home_page.py", title="Home", default=True),
+    st.Page("pages/landing_page.py", title="Home"),
+    st.Page("pages/home_page.py", title="Log In", default=True),
     st.Page("pages/parking_area.py", title="Parking Areas"),
     st.Page("pages/road_segments.py", title="Road Segments"),
     st.Page("pages/location_pings.py", title="Location Pings"),
