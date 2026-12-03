@@ -23,6 +23,7 @@ from api.v1.handler.trip import router as trip_router, vehicle_trips_router
 from api.v1.handler.vehicle_assignment import router as assignment_router
 from api.v1.handler.driver import router as driver_router
 from api.v1.handler.parking_area import router as parking_area_router
+from api.v1.handler.users import router as users_router
 
 #------------------------------------
 
@@ -82,7 +83,7 @@ app.include_router(location_ping_router)
 app.include_router(trip_router)
 app.include_router(driver_router)
 app.include_router(vehicle_trips_router)
-#app.include_router(users_router)
+app.include_router(users_router)
 
 
 @app.exception_handler(RequestValidationError)

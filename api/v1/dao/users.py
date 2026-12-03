@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+import psycopg2
+from pydantic import BaseModel
+
+
+class User(BaseModel):
+    user_id: int
+    username: str
+    created_at: datetime
+
+
+class UsernameAlreadyExistsError(Exception):
+    """Raised when a username is already registered."""
+
+
+class UserDAO:
+    @staticmethod
+    def create_user(
+        connection: Any,
+        username: str,
+        password_hash: str,
+    ) -> User:
+        try:
+            with connection:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        INSERT INTO users (username, password_hash)
+                        VALUES (%s, %s)
+                        RETURNING user_id, username, created_at
+                        """,
+                        (username, password_hash),
+                    )
+                    row = cursor.fetchone()
+        except psycopg2.errors.UniqueViolation as exc:
+            raise UsernameAlreadyExistsError from exc
+
+        return User(
+            user_id=row[0],
+            username=row[1],
+            created_at=row[2],
+        )
