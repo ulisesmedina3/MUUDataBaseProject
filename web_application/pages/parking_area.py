@@ -137,6 +137,20 @@ def get_parking_areas(bbox):
 # ---------------------------------------------------------
 
 st.title("Parking Areas")
+
+st.caption(
+    "This dataset contains geographical information about "
+    "parking areas, including their unique identifiers, "
+    "names, boundaries, and parking capacities. You "
+    "can visualize parking areas on an interactive map "
+    "and filter the results by selecting a specific "
+    "geographical region. "
+ 
+)
+
+st.write("")
+st.write("")
+
 st.write("Draw a rectangle or enter coordinates to filter parking areas.")
 
 if "parking_bbox" not in st.session_state:

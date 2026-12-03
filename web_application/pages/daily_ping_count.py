@@ -13,6 +13,17 @@ API_URL = (
 
 st.title("Daily Ping Count")
 
+st.caption(
+    "This dataset summarizes the total number of vehicle "
+    "location pings recorded per day. The chart provides a "
+    "visual representation of data collection activity over "
+    "time, allowing you to identify trends, fluctuations, "
+    "and periods of increased or decreased reporting activity."
+)
+
+st.write("")
+st.write("")
+
 st.write(
     "Visualize the number of vehicle location pings "
     "registered per day."

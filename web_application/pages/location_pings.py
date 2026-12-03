@@ -164,6 +164,17 @@ def fetch_latest_vehicle_pings(bbox: str) -> list[dict[str, Any]]:
 st.title("Latest Vehicle Location Pings")
 
 st.caption(
+    "This dataset displays the most recently recorded geographical "
+    "location of each vehicle. Each record contains information "
+    "such as the vehicle identifier, license plate number, "
+    "timestamp, and recorded speed. You can visualize vehicle"
+    "locations and filter them within a selected geographical region. "
+)
+
+st.write("")
+st.write("")
+
+st.caption(
     "Each marker represents only that vehicle's "
     "most recent recorded ping."
 )
