@@ -6,8 +6,11 @@ from typing import Any
 import folium
 import requests
 import streamlit as st
+from dotenv import load_dotenv
 from streamlit_folium import st_folium
 
+
+load_dotenv()
 
 st.set_page_config(page_title="Vehicle Breadcrumb", layout="wide")
 

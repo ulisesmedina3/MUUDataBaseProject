@@ -6,8 +6,11 @@ from typing import Any
 import folium
 import requests
 import streamlit as st
+from dotenv import load_dotenv
 from streamlit_folium import st_folium
 
+
+load_dotenv()
 
 st.set_page_config(page_title="Latest Location Pings", layout="wide")
 
@@ -17,6 +20,8 @@ API_BASE_URL = os.getenv(
 ).rstrip("/")
 REQUEST_TIMEOUT = 30
 VEHICLE_PAGE_SIZE = 1000
+MIN_ZOOM = 12
+MAX_ZOOM = 19
 VEHICLE_MARKER_HTML = """
 <div style="width:34px;height:34px;border-radius:50%;background:#168bd2;
             border:2px solid white;box-shadow:0 1px 5px #555;
@@ -136,13 +141,19 @@ for ping in latest_pings:
         )
 
 map_center = [(min_lat + max_lat) / 2, (min_lon + max_lon) / 2]
-vehicle_map = folium.Map(location=map_center, zoom_start=12, control_scale=True)
-folium.Rectangle(
-    bounds=[[min_lat, min_lon], [max_lat, max_lon]],
-    color="#5555aa",
-    fill=False,
-).add_to(vehicle_map)
-
+vehicle_map = folium.Map(
+    location=map_center,
+    zoom_start=MIN_ZOOM,
+    min_zoom=MIN_ZOOM,
+    max_zoom=MAX_ZOOM,
+    max_bounds=True,
+    min_lat=min_lat,
+    max_lat=max_lat,
+    min_lon=min_lon,
+    max_lon=max_lon,
+    max_bounds_viscosity=1.0,
+    control_scale=True,
+)
 for ping in visible_pings:
     popup = folium.Popup(
         (
@@ -166,6 +177,6 @@ for ping in visible_pings:
         ),
     ).add_to(vehicle_map)
 
-st_folium(vehicle_map, use_container_width=True, height=600)
+st_folium(vehicle_map, width="stretch", height=600)
 st.subheader(f"Latest pings inside the selected area ({len(visible_pings)})")
-st.dataframe(visible_pings, use_container_width=True, hide_index=True)
+st.dataframe(visible_pings, width="stretch", hide_index=True)
