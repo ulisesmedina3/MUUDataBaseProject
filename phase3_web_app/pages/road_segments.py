@@ -6,7 +6,8 @@ import streamlit as st
 
 from folium.plugins import Draw
 from streamlit_folium import st_folium
-
+from branca.element import MacroElement
+from jinja2 import Template
 
 API_URL = (
     "https://muudatabaseproject.onrender.com"
@@ -33,7 +34,37 @@ MAX_LON = -66.9939422607422
 # Initial search area.
 DEFAULT_BBOX = "-67.16,18.19,-67.13,18.22"
 
+class SingleRectangle(MacroElement):
+    """Allow only one temporary rectangle on the map."""
 
+    _template = Template("""
+        {% macro script(this, kwargs) %}
+
+            // Retrieve the current Leaflet map.
+            var roadMap = {{ this._parent.get_name() }};
+
+            // Execute when the user activates the drawing tool.
+            roadMap.on('draw:drawstart', function(e) {
+
+                if (e.layerType === 'rectangle') {
+
+                    // Store the previous drawings.
+                    var removedLayers = L.layerGroup(
+                        drawnItems.getLayers()
+                    );
+
+                    // Remove all previously drawn rectangles.
+                    drawnItems.clearLayers();
+
+                    // Notify the map that drawings were removed.
+                    roadMap.fire('draw:deleted', {
+                        layers: removedLayers
+                    });
+                }
+            });
+
+        {% endmacro %}
+    """)
 st.title("Road Segments")
 
 st.write(
@@ -347,7 +378,6 @@ m.fit_bounds(
     max_zoom=MAX_ZOOM,
 )
 
-
 # ---------------------------------------------------------
 # 10. ENABLE THE RECTANGLE DRAWING TOOL
 # ---------------------------------------------------------
@@ -357,14 +387,15 @@ if filter_method == "Draw Bounding Box":
     st.info(
         "Select the rectangle tool on the map, "
         "draw your desired area, and press "
-        "Search Drawn Area."
+        "Search Drawn Area. To change your selection, "
+        "press the rectangle tool again."
     )
 
     Draw(
         export=False,
         position="topleft",
 
-        # Only allow the user to draw rectangles.
+        # Only allow rectangle drawings.
         draw_options={
             "polyline": False,
             "polygon": False,
@@ -381,13 +412,17 @@ if filter_method == "Draw Bounding Box":
             },
         },
 
-        # Allow users to delete their drawn rectangles.
+        # Disable editing and remove the trash can.
         edit_options={
             "edit": False,
-            "remove": True,
+            "remove": False,
         },
 
     ).add_to(m)
+
+    # Automatically remove previous rectangles
+    # when the drawing tool is activated again.
+    SingleRectangle().add_to(m)
 
 
 # ---------------------------------------------------------
