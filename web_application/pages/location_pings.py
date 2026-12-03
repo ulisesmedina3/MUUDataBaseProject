@@ -364,14 +364,30 @@ if filter_method == "Draw Bounding Box":
 # Display each vehicle's latest ping as a marker.
 for ping in visible_pings:
 
+    vehicle_id = html.escape(str(ping["vehicle_id"]))
+    plate_number = html.escape(str(ping["plate_number"]))
+    ping_id = html.escape(str(ping["ping_id"]))
+    timestamp = html.escape(str(ping["ts"]))
+    speed_kph = html.escape(str(ping["speed_kph"]))
+
+    tooltip = folium.Tooltip(
+        (
+            f"<b>Vehicle ID:</b> {vehicle_id}<br>"
+            f"<b>Plate Number:</b> {plate_number}<br>"
+            f"<b>Ping ID:</b> {ping_id}<br>"
+            f"<b>ts:</b> {timestamp}<br>"
+            f"<b>speed_kph:</b> {speed_kph} km/h"
+        ),
+        sticky=False,
+    )
+
     popup = folium.Popup(
         (
-            f"<b>Vehicle:</b> {html.escape(str(ping['vehicle_id']))} "
-            f"({html.escape(str(ping['plate_number']))})<br>"
-            f"<b>Ping ID:</b> {html.escape(str(ping['ping_id']))}<br>"
-            f"<b>ts:</b> {html.escape(str(ping['ts']))}<br>"
-            f"<b>speed_kph:</b> "
-            f"{html.escape(str(ping['speed_kph']))} km/h"
+            f"<b>Vehicle ID:</b> {vehicle_id}<br>"
+            f"<b>Plate Number:</b> {plate_number}<br>"
+            f"<b>Ping ID:</b> {ping_id}<br>"
+            f"<b>ts:</b> {timestamp}<br>"
+            f"<b>speed_kph:</b> {speed_kph} km/h"
         ),
         max_width=320,
     )
@@ -381,10 +397,7 @@ for ping in visible_pings:
             ping["latitude"],
             ping["longitude"],
         ],
-        tooltip=(
-            f"Vehicle {ping['vehicle_id']} - "
-            f"{ping['plate_number']}"
-        ),
+        tooltip=tooltip,
         popup=popup,
         icon=folium.DivIcon(
             html=VEHICLE_MARKER_HTML,
