@@ -3,7 +3,8 @@ import streamlit as st
 st.set_page_config(page_title="MUU Data Portal", page_icon="MUU", layout="centered")
 
 st.title("Welcome to the MUU Data Portal")
-st.write("Sign in to access the vehicle tracking data portal.")
+st.write("Sign in to access the vehicle tracking data portal")
+st.page_link("pages/sign_up.py", label="Don't have an account? Sign up")
 
 with st.form("login_form"):
     st.text_input("Username")
@@ -11,4 +12,6 @@ with st.form("login_form"):
     submitted = st.form_submit_button("Log in", use_container_width=True)
 
 if submitted:
+    st.session_state["logged_in"] = True
+    st.switch_page("pages/location_pings.py")
     st.info("Login is a placeholder and is not connected to authentication yet.")
