@@ -7,7 +7,8 @@ import hashlib
 import secrets
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field, field_validator
 from psycopg2.pool import ThreadedConnectionPool
 
@@ -15,6 +16,7 @@ from api.v1.dao.users import UserDAO, UsernameAlreadyExistsError
 
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
+_basic_auth = HTTPBasic()
 
 _PASSWORD_HASH_ITERATIONS = 600_000
 
@@ -140,5 +142,42 @@ def login_user(payload: UserLogin, request: Request):
                 detail="Invalid username or password",
             )
         return user
+    finally:
+        pool.putconn(connection)
+
+
+@router.delete("/me", status_code=200)
+def delete_user(
+    request: Request,
+    credentials: HTTPBasicCredentials = Depends(_basic_auth),
+):
+    pool, connection = _connection(request)
+    try:
+        with connection:
+            user_credentials = UserDAO.get_user_for_deletion(
+                connection,
+                username=credentials.username.strip(),
+            )
+            if user_credentials is None:
+                _verify_password(credentials.password, _DUMMY_PASSWORD_HASH)
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid username or password",
+                    headers={"WWW-Authenticate": "Basic"},
+                )
+
+            user, password_hash = user_credentials
+            if not _verify_password(credentials.password, password_hash):
+                raise HTTPException(
+                    status_code=401,
+                    detail="Invalid username or password",
+                    headers={"WWW-Authenticate": "Basic"},
+                )
+
+            UserDAO.delete_user(connection, user.user_id)
+        return {
+            "message": "User deleted successfully",
+            "user_id": user.user_id,
+        }
     finally:
         pool.putconn(connection)
