@@ -71,7 +71,7 @@ deployed API without database credentials.
 From the repository root:
 
 ```powershell
-py -m streamlit run phase3_web_app\main.py
+py -m streamlit run web_application\main.py
 ```
 
 Open <http://localhost:8501>. Streamlit's sidebar contains the available pages,
@@ -139,7 +139,7 @@ the service's **Environment** settings. For frontend hosting, configure
 
 ### Streamlit frontend
 
-Deploy `phase3_web_app/main.py` using Streamlit Community Cloud or the team's
+Deploy `web_application/main.py` using Streamlit Community Cloud or the team's
 chosen Streamlit host. Configure `MUU_API_BASE_URL` to
 `https://muudatabaseproject.onrender.com/api/v1` (or the API deployment URL) in
 the frontend service's environment settings. The live frontend URL is not
@@ -151,7 +151,7 @@ confirmed.
 Run a local syntax check from the repository root:
 
 ```powershell
-py -m compileall -q api ETL phase3_web_app
+py -m compileall -q api ETL web_application
 ```
 
 Smoke-test the deployed API:
