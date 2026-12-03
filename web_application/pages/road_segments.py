@@ -12,14 +12,17 @@ from streamlit_folium import st_folium
 from branca.element import MacroElement
 from jinja2 import Template
 
+
 load_dotenv()
 
 API_BASE_URL = os.getenv(
     "MUU_API_BASE_URL",
     "https://muudatabaseproject.onrender.com/api/v1",
 ).rstrip("/")
+
 if not API_BASE_URL.endswith("/api/v1"):
     API_BASE_URL = f"{API_BASE_URL}/api/v1"
+
 API_URL = f"{API_BASE_URL}/road-segments/geojson"
 
 PAGE_SIZE = 15000
@@ -28,19 +31,9 @@ PAGE_SIZE = 15000
 DEFAULT_CENTER = [18.209356, -67.141008]
 DEFAULT_ZOOM = 14
 
-# Zoom restrictions.
-MIN_ZOOM = 12
-MAX_ZOOM = 19
-
-# Geographic boundaries.
-MIN_LAT = 18.12627578316889
-MAX_LAT = 18.30564012225866
-
-MIN_LON = -67.2356414794922
-MAX_LON = -66.9939422607422
-
 # Initial search area.
 DEFAULT_BBOX = "-67.16,18.19,-67.13,18.22"
+
 
 class SingleRectangle(MacroElement):
     """Allow only one temporary rectangle on the map."""
@@ -73,6 +66,8 @@ class SingleRectangle(MacroElement):
 
         {% endmacro %}
     """)
+
+
 st.title("Road Segments")
 
 st.write(
@@ -126,25 +121,15 @@ def get_road_segments(bbox):
 def apply_bbox(west, south, east, north):
     """Validate coordinates and retrieve filtered roads."""
 
-    # Validate longitude and latitude ranges.
+    # Validate standard geographic coordinate ranges.
     if not (
         -180 <= west < east <= 180
         and -90 <= south < north <= 90
     ):
         st.error(
             "Invalid bounding box. Minimum coordinates "
-            "must be smaller than maximum coordinates."
-        )
-        return
-
-    # Restrict searches to the project's geographic region.
-    if not (
-        MIN_LON <= west < east <= MAX_LON
-        and MIN_LAT <= south < north <= MAX_LAT
-    ):
-        st.error(
-            "The bounding box must be inside "
-            "the permitted geographic region."
+            "must be smaller than maximum coordinates "
+            "and within valid geographic ranges."
         )
         return
 
@@ -235,8 +220,8 @@ if filter_method == "Enter Coordinates":
 
             input_west = st.number_input(
                 "Minimum Longitude (West)",
-                min_value=MIN_LON,
-                max_value=MAX_LON,
+                min_value=-180.0,
+                max_value=180.0,
                 value=west,
                 format="%.8f",
                 step=0.001,
@@ -244,8 +229,8 @@ if filter_method == "Enter Coordinates":
 
             input_south = st.number_input(
                 "Minimum Latitude (South)",
-                min_value=MIN_LAT,
-                max_value=MAX_LAT,
+                min_value=-90.0,
+                max_value=90.0,
                 value=south,
                 format="%.8f",
                 step=0.001,
@@ -255,8 +240,8 @@ if filter_method == "Enter Coordinates":
 
             input_east = st.number_input(
                 "Maximum Longitude (East)",
-                min_value=MIN_LON,
-                max_value=MAX_LON,
+                min_value=-180.0,
+                max_value=180.0,
                 value=east,
                 format="%.8f",
                 step=0.001,
@@ -264,8 +249,8 @@ if filter_method == "Enter Coordinates":
 
             input_north = st.number_input(
                 "Maximum Latitude (North)",
-                min_value=MIN_LAT,
-                max_value=MAX_LAT,
+                min_value=-90.0,
+                max_value=90.0,
                 value=north,
                 format="%.8f",
                 step=0.001,
@@ -291,25 +276,12 @@ if filter_method == "Enter Coordinates":
 
 st.subheader("Road Segment Map")
 
+# Create the map without custom geographic or zoom limits.
+# The user can freely navigate the map.
 m = folium.Map(
     location=DEFAULT_CENTER,
     zoom_start=DEFAULT_ZOOM,
     tiles="OpenStreetMap",
-
-    # Restrict zoom levels.
-    min_zoom=MIN_ZOOM,
-    max_zoom=MAX_ZOOM,
-
-    # Enable geographic boundaries.
-    max_bounds=True,
-
-    min_lat=MIN_LAT,
-    max_lat=MAX_LAT,
-    min_lon=MIN_LON,
-    max_lon=MAX_LON,
-
-    # Prevent dragging beyond the geographic boundaries.
-    max_bounds_viscosity=1.0,
 )
 
 
@@ -377,14 +349,15 @@ folium.Rectangle(
 
 # Automatically position the map around the last
 # successfully searched bounding box.
+# This sets the initial view without restricting movement.
 m.fit_bounds(
     [
         [south, west],
         [north, east],
     ],
     padding=(20, 20),
-    max_zoom=MAX_ZOOM,
 )
+
 
 # ---------------------------------------------------------
 # 10. ENABLE THE RECTANGLE DRAWING TOOL
