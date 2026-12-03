@@ -106,13 +106,12 @@ Required by the API and ETL:
 | Name | Purpose |
 | --- | --- |
 | `PGHOST` | PostgreSQL server hostname |
-| `PGPORT` | PostgreSQL server port |
-| `PGDATABASE` | Database name |
-| `PGUSER` | Database username |
-| `PGPASSWORD` | Database password; secret |
-| `PGSSLMODE` | PostgreSQL SSL mode; defaults to `require` |
-| `MUU_API_BASE_URL` | REST API base URL; defaults to the live API URL above |
-| `PORT` | Port used by the API host; defaults to `5000` locally |
+| `PGPORT` | 5432 |
+| `PGDATABASE` | muu_me05 |
+| `PGUSER` | muu_me05_user |
+| `PGPASSWORD` | Database password|
+| `PGSSLMODE` | `require` |
+| `MUU_API_BASE_URL` | MUU_API_BASE_URL=https://muudatabaseproject.onrender.com/api/v1 |
 
 The API and ETL read database settings from environment variables. 
 In Render, to configure the database variables use the API service's **Environment** settings. 
