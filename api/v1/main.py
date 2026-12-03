@@ -64,6 +64,7 @@ def api_info():
             "trips": "/api/v1/trips",
             "drivers": "/api/v1/drivers",
             "vehicle-assignments": "/api/v1/vehicle-assignments",
+            "users": "/api/v1/users",
             "health": "/health",
         },
     }
@@ -81,6 +82,7 @@ app.include_router(location_ping_router)
 app.include_router(trip_router)
 app.include_router(driver_router)
 app.include_router(vehicle_trips_router)
+app.include_router(users_router)
 
 
 @app.exception_handler(RequestValidationError)
