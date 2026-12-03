@@ -40,27 +40,15 @@ The database is hosted in Render as required by the project specifications.
 | Service | URL / details |
 | --- | --- |
 | Frontend | **Live URL not recorded in this repository.** Add the deployed Streamlit URL here. |
-| REST API base URL | <https://muudatabaseproject.onrender.com/api/v1> |
-| API health check | <https://muudatabaseproject.onrender.com/health> |
+| REST API base URL | <https://muudatabaseproject.onrender.com> |
+| Web App | <https://muu-webservice.onrender.com> |
 | Interactive API docs | <https://muudatabaseproject.onrender.com/docs> |
 
 ### Database service
 
 The API uses the project's managed **Render PostgreSQL 17** database with the
-**PostGIS** extension. The currently configured service details are:
+**PostGIS** extension. The currently configured service details are in a .env
 
-| Setting | Value |
-| --- | --- |
-| Provider | Render PostgreSQL |
-| Host | `dpg-db4o9b942hec73ecq3t0-a.oregon-postgres.render.com` |
-| Port | `5432` |
-| Database | `muu_me05` |
-| SSL mode | `require` |
-
-Use the Render dashboard's connection details for the current host and database
-credentials. Never put database passwords, API keys, or other secrets in this
-README, source files, or `.env.example`. The database username and password belong
-in the service's environment-variable settings.
 
 ## Local development
 
