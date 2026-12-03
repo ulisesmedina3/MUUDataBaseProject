@@ -23,17 +23,20 @@ Spring 2026
 
 ## Project Overview
 
-Phase I focuses on the design and implementation of the database schema and the development of an ETL pipeline.
+“Car Tracking” is a system for tracking vehicles in a geographic area and presenting geospatial information 
+and dashboard analytics. Phase I provides the PostgreSQL/PostGIS database, Phase II exposes its data 
+through a FastAPI REST API, and Phase III implements a Streamlit web interface. The required end-to
+end flow is: cloud-hosted Streamlit frontend → cloud-hosted REST API → cloud-hosted PostgreSQL/PostGIS database.
 
 The system stores and processes vehicle tracking data using:
 
 * PostgreSQL 17
 * PostGIS extension
-* Python (ETL implementation)
+* Python 
 
 All geometries are stored in WGS84 (SRID 4326).
 
-The database is hosted in Render as required by the project specifications.
+The database is hosted in Render.
 
 ## Live services
 
@@ -42,14 +45,13 @@ The database is hosted in Render as required by the project specifications.
 | Frontend | <https://muu-webservice.onrender.com> |
 | REST API base URL | <https://muudatabaseproject.onrender.com/api/v1> |
 | Interactive API docs | <https://muudatabaseproject.onrender.com/docs> |
-| API health check | <https://muudatabaseproject.onrender.com/health> |
 
 ### Database service
 
 The production database is a managed **Render PostgreSQL 17** service with the
 **PostGIS** extension. The API connects using the database hostname and port
 shown in the Render dashboard (`PGHOST` and `PGPORT`). The service hostname,
-database name, and credentials are intentionally not published here; retrieve
+database name, and credentials are private and not published here; retrieve
 them from Render when configuring a service. Connections use SSL by default
 (`PGSSLMODE=require`).
 
@@ -66,9 +68,8 @@ py -m pip install -r requirements.txt
 
 Create a local `.env` file only if you intend to run the API or ETL locally.
 Set the database variables listed below using values from the Render dashboard.
-The `.env` file is ignored by Git and loaded locally with `python-dotenv`; never
-commit or share it. The frontend can use the deployed API without database
-credentials.
+The `.env` file is ignored by Git and loaded locally with `python-dotenv`.
+
 
 ### Run the frontend
 
@@ -109,28 +110,22 @@ Required by the API and ETL:
 | `PGDATABASE` | Database name |
 | `PGUSER` | Database username |
 | `PGPASSWORD` | Database password; secret |
-
-Optional:
-
-| Name | Purpose |
-| --- | --- |
 | `PGSSLMODE` | PostgreSQL SSL mode; defaults to `require` |
 | `MUU_API_BASE_URL` | REST API base URL; defaults to the live API URL above |
 | `PORT` | Port used by the API host; defaults to `5000` locally |
 
-The API and ETL read database settings from environment variables. For local
-development, put them in the ignored `.env` file. In Render, configure the
-database variables in the API service's **Environment** settings. For frontend
-hosting, configure `MUU_API_BASE_URL` in the frontend service's environment
-settings. Do not put database credentials in frontend settings.
+The API and ETL read database settings from environment variables. 
+In Render, to configure the database variables use the API service's **Environment** settings. 
+For frontend hosting, edit `MUU_API_BASE_URL` in the frontend service's environment
+settings.
 
 ## Deployment
 
 ### REST API on Render
 
-1. Create or select the Render PostgreSQL service and enable PostGIS.
-2. Create a Render **Web Service** connected to this repository.
-3. Use the repository root as the service root directory.
+1. In Render, create or select the PostgreSQL service and enable PostGIS.
+2. Create a **Web Service** connected to this repository.
+3. Set the service root directory to the repository root.
 4. Set the build command to `pip install -r requirements.txt`.
 5. Set the start command to:
 
@@ -138,67 +133,43 @@ settings. Do not put database credentials in frontend settings.
    uvicorn api.v1.main:app --host 0.0.0.0 --port $PORT
    ```
 
-6. Add `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, and
-   `PGSSLMODE` in the Render service's **Environment** settings. Use values
-   from the Render dashboard; mark passwords as secret and never paste
-   credentials into GitHub or this file.
+6. In the service's **Environment** settings, add `PGHOST`, `PGPORT`,
+   `PGDATABASE`, `PGUSER`, `PGPASSWORD`, and `PGSSLMODE`. Copy the connection
+   values from the Render database dashboard. Mark `PGPASSWORD` as secret; do
+   not commit credentials to the repository.
 
 ### Streamlit frontend
 
-Deploy the repository on the chosen Streamlit host with
-`web_application/main.py` as the app entry point and `requirements.txt` as the
-dependency file. For a Render Web Service, use `pip install -r requirements.txt`
-as the build command and:
+1. In Render, create a **Web Service** connected to this repository.
+2. Set the service root directory to the repository root and use
+   `requirements.txt` to install dependencies.
+3. Set the build command to `pip install -r requirements.txt`.
+4. Set the start command to:
 
-```text
-streamlit run web_application/main.py --server.address 0.0.0.0 --server.port $PORT
-```
+   ```text
+   streamlit run web_application/main.py --server.address 0.0.0.0 --server.port $PORT
+   ```
 
 Set `MUU_API_BASE_URL` to
 `https://muudatabaseproject.onrender.com/api/v1` in the frontend service's
-environment settings. The live frontend is <https://muu-webservice.onrender.com>.
-
-## Testing
-
-Run a local syntax check from the repository root:
-
-```powershell
-py -m compileall -q api ETL web_application
-```
-
-Smoke-test the deployed API:
-
-```powershell
-Invoke-RestMethod https://muudatabaseproject.onrender.com/health
-```
-
-For a frontend smoke test, run the frontend locally and open
-<http://localhost:8501> (or use the live frontend URL above). Submit a
-non-empty username on the placeholder login page, then confirm the username
-appears in the sidebar and the **Log In** and **Sign Up** links are absent there.
-Open the map pages and submit a vehicle/time range on **Vehicle Breadcrumb**;
-confirm the map and trip IDs appear. Login is a UI placeholder and does not
-authenticate users or validate passwords. The repository currently has no
-checked-in automated test suite.
+environment settings.
 
 ## Loading the dataset
 
 `ETL/main.py` creates the schema (including the PostGIS extension) and loads
-Parquet data from `phase1_official_dataset` in dependency order. Only run it
-against a database intended for initial data loading; it requires the database
-environment variables listed above.
+Parquet data from `phase1_official_dataset` in dependency order. 
+
+```powershell
+py ETL/main.py
+```
 
 ## Login users table
 
-To create the login table separately, configure the database environment
-variables in `.env`, then run this from the repository root:
+To create the login table separately:
 
 ```powershell
 py ETL/create_users_table.py
 ```
 
 The script creates a `users` table with a unique username, a `password_hash`
-column, and a creation timestamp. Store only a securely generated password hash
-(for example, Argon2id or bcrypt) in `password_hash`; never store plaintext
-passwords. This script creates the table only—it does not create user accounts
-or implement login and password verification.
+column, and a creation timestamp.
