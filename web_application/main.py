@@ -8,6 +8,7 @@ pages = [
     st.Page("pages/road_segments.py", title="Road Segments"),
     st.Page("pages/location_pings.py", title="Location Pings"),
     st.Page("pages/vehicle_breadcrumb.py", title="Vehicle Breadcrumb"),
+    st.Page("pages/daily_ping_count.py", title="Daily Ping Count"),
     st.Page("pages/sign_up.py", title="Sign Up", url_path="signup"),
 ]
 
