@@ -17,9 +17,20 @@ API_BASE_URL = os.getenv(
 ).rstrip("/")
 REQUEST_TIMEOUT = 30
 VEHICLE_PAGE_SIZE = 1000
+VEHICLE_MARKER_HTML = """
+<div style="width:34px;height:34px;border-radius:50%;background:#168bd2;
+            border:2px solid white;box-shadow:0 1px 5px #555;
+            display:flex;align-items:center;justify-content:center;">
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-label="Vehicle">
+    <path fill="white" d="M5.2 11.1 6.7 6.9a2 2 0 0 1 1.9-1.4h6.8a2 2 0 0 1 1.9 1.4l1.5 4.2 1.2 1.3v5.1h-2v-1.6H6v1.6H4v-5.1l1.2-1.3Zm2.9-3.6L7 10.8h10l-1.1-3.3a.5.5 0 0 0-.5-.3H8.6a.5.5 0 0 0-.5.3ZM7 12.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm10 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/>
+  </svg>
+</div>
+"""
 
 
-def _get_json(url: str, params: dict[str, int] | None = None) -> dict[str, Any]:
+def _get_json(
+    url: str, params: dict[str, int] | None = None
+) -> dict[str, Any]:
     response = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
     payload = response.json()
@@ -64,6 +75,7 @@ def fetch_latest_vehicle_pings() -> list[dict[str, Any]]:
             break
         offset += len(page)
 
+    # Cap concurrent requests rather than sending one request per vehicle.
     with ThreadPoolExecutor(max_workers=8) as executor:
         locations = list(executor.map(_fetch_current_location, vehicles))
     return [location for location in locations if location is not None]
@@ -110,6 +122,7 @@ for ping in latest_pings:
         and min_lon <= coordinates[0] <= max_lon
         and min_lat <= coordinates[1] <= max_lat
     ):
+        # GeoJSON uses [lon, lat]; Leaflet locations use [lat, lon].
         visible_pings.append(
             {
                 "vehicle_id": ping["vehicle_id"],
@@ -145,6 +158,12 @@ for ping in visible_pings:
         location=[ping["latitude"], ping["longitude"]],
         tooltip=f"Vehicle {ping['vehicle_id']} - {ping['plate_number']}",
         popup=popup,
+        icon=folium.DivIcon(
+            html=VEHICLE_MARKER_HTML,
+            icon_size=(38, 38),
+            icon_anchor=(19, 19),
+            class_name="vehicle-marker",
+        ),
     ).add_to(vehicle_map)
 
 st_folium(vehicle_map, use_container_width=True, height=600)

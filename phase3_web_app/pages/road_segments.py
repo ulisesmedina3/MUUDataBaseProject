@@ -6,175 +6,159 @@ import streamlit as st
 from streamlit_folium import st_folium
 
 
-# REST API endpoint for retrieving road segment geometries.
 API_URL = (
     "https://muudatabaseproject.onrender.com"
     "/api/v1/road-segments/geojson"
 )
 
-# Maximum number of road segments requested from the API.
 PAGE_SIZE = 15000
 
+# Initial map configuration.
+DEFAULT_CENTER = [18.209356, -67.141008]
+DEFAULT_ZOOM = 14
+
+# Zoom restrictions.
+MIN_ZOOM = 12
+MAX_ZOOM = 19
+
+# Geographic boundaries.
+MIN_LAT = 18.12627578316889
+MAX_LAT = 18.30564012225866
+
+MIN_LON = -67.2356414794922
+MAX_LON = -66.9939422607422
+
+# Initial search area.
+DEFAULT_BBOX = (
+    "-67.16,18.19,-67.13,18.22"
+)
 
 st.title("Road Segments")
 
 st.write(
-    "Visualize road segments and filter them "
-    "using geographic coordinates."
+    "Zoom or move the map to your desired location "
+    "and press Search This Area."
 )
 
 
 # ---------------------------------------------------------
-# 1. BOUNDING BOX FILTER
+# 1. INITIALIZE SESSION STATE
 # ---------------------------------------------------------
 
-# Preserve the selected bounding box between Streamlit reruns.
 if "road_bbox" not in st.session_state:
-    st.session_state.road_bbox = None
+    st.session_state.road_bbox = DEFAULT_BBOX
 
-st.subheader("Bounding Box Filter")
+if "road_center" not in st.session_state:
+    st.session_state.road_center = DEFAULT_CENTER
 
-# Group the coordinate inputs inside a form.
-with st.form("road_bbox_form"):
-    col1, col2 = st.columns(2)
+if "road_zoom" not in st.session_state:
+    st.session_state.road_zoom = DEFAULT_ZOOM
 
-    with col1:
-        min_lon = st.number_input(
-            "Minimum Longitude",
-            value=-67.16,
-            min_value=-180.0,
-            max_value=180.0,
-            format="%.6f",
-        )
-
-        min_lat = st.number_input(
-            "Minimum Latitude",
-            value=18.19,
-            min_value=-90.0,
-            max_value=90.0,
-            format="%.6f",
-        )
-
-    with col2:
-        max_lon = st.number_input(
-            "Maximum Longitude",
-            value=-67.13,
-            min_value=-180.0,
-            max_value=180.0,
-            format="%.6f",
-        )
-
-        max_lat = st.number_input(
-            "Maximum Latitude",
-            value=18.22,
-            min_value=-90.0,
-            max_value=90.0,
-            format="%.6f",
-        )
-
-    apply_filter = st.form_submit_button("Apply Filter")
-
-
-# Validate the coordinates before sending them to the API.
-if apply_filter:
-    if min_lon >= max_lon or min_lat >= max_lat:
-        st.error("Invalid bounding box coordinates.")
-        st.stop()
-
-    # Convert the coordinates into the API's expected format.
-    st.session_state.road_bbox = (
-        f"{min_lon},{min_lat},{max_lon},{max_lat}"
-    )
-
-
-# Remove the active bounding box filter.
-if st.button("Clear Filter"):
-    st.session_state.road_bbox = None
+if "road_data" not in st.session_state:
+    st.session_state.road_data = None
 
 
 # ---------------------------------------------------------
-# 2. RETRIEVE ROAD SEGMENTS FROM THE REST API
+# 2. RETRIEVE ROAD SEGMENTS
 # ---------------------------------------------------------
 
-# Define the query parameters.
-params = {
-    "limit": PAGE_SIZE,
-    "offset": 0,
-}
+def get_road_segments(bbox):
+    """Retrieve road segments through the REST API."""
 
-# Include the bbox parameter only when a filter is active.
-if st.session_state.road_bbox is not None:
-    params["bbox"] = st.session_state.road_bbox
+    params = {
+        "limit": PAGE_SIZE,
+        "offset": 0,
+        "bbox": bbox,
+    }
 
-
-try:
-    # Send an HTTP GET request to the existing REST API.
     response = requests.get(
         API_URL,
         params=params,
         timeout=60,
     )
 
-    # Raise an exception if the API returns an HTTP error.
     response.raise_for_status()
 
-    # Convert the JSON response into a Python dictionary.
-    data = response.json()
-
-except requests.RequestException as exc:
-    st.error(f"Unable to retrieve road segments: {exc}")
-    st.stop()
+    return response.json()
 
 
-# Extract the road segment features from the API response.
+# Only retrieve data automatically on the initial load.
+if st.session_state.road_data is None:
+    try:
+        with st.spinner("Loading road segments..."):
+            st.session_state.road_data = (
+                get_road_segments(
+                    st.session_state.road_bbox
+                )
+            )
+
+    except requests.RequestException as exc:
+        st.error(f"Unable to retrieve roads: {exc}")
+        st.stop()
+
+
+# Use the previously retrieved API response.
+data = st.session_state.road_data
 features = data["features"]
 
-# Display the number of road segments currently retrieved.
 st.metric("Road Segments Displayed", len(features))
-
-# The API count represents all matching database records.
-if data["count"] > len(features):
-    st.warning(
-        f"Displaying {len(features)} of "
-        f"{data['count']} matching road segments. "
-        "Use a smaller bounding box to narrow the results."
-    )
 
 
 # ---------------------------------------------------------
-# 3. CREATE THE INTERACTIVE MAP
+# 3. CREATE THE BASE MAP
 # ---------------------------------------------------------
 
 st.subheader("Road Segment Map")
 
-# Create a map initially centered on Mayaguez.
+# Keep the base map configuration constant.
 m = folium.Map(
-    location=[18.209356, -67.141008],
-    zoom_start=14,
+    location=DEFAULT_CENTER,
+    zoom_start=DEFAULT_ZOOM,
     tiles="OpenStreetMap",
+
+    # Restrict zoom levels.
+    min_zoom=MIN_ZOOM,
+    max_zoom=MAX_ZOOM,
+
+    # Enable geographic boundaries.
+    max_bounds=True,
+
+    # Define the permitted geographic region.
+    min_lat=MIN_LAT,
+    max_lat=MAX_LAT,
+    min_lon=MIN_LON,
+    max_lon=MAX_LON,
+
+    # Prevent dragging beyond the map boundaries.
+    max_bounds_viscosity=1.0,
 )
 
 
-if features:
-    # Draw all road geometries returned by the REST API.
-    road_layer = folium.GeoJson(
-        data,
-        name="Road Segments",
+# Create a separate layer for roads and the bounding box.
+road_layer = folium.FeatureGroup(
+    name="Road Segments"
+)
 
-        # Define the appearance of each road.
+
+# ---------------------------------------------------------
+# 4. DRAW ROAD SEGMENTS
+# ---------------------------------------------------------
+
+if features:
+    folium.GeoJson(
+        data,
+
         style_function=lambda feature: {
             "color": "blue",
             "weight": 4,
             "opacity": 0.8,
         },
 
-        # Highlight a road when the mouse moves over it.
         highlight_function=lambda feature: {
             "color": "orange",
             "weight": 6,
         },
 
-        # Display road information when the road is clicked.
         popup=folium.GeoJsonPopup(
             fields=[
                 "name",
@@ -185,63 +169,158 @@ if features:
                 "Speed Limit (km/h):",
             ],
         ),
-    ).add_to(m)
-
-    # Adjust the map to fit the retrieved road segments.
-    m.fit_bounds(road_layer.get_bounds())
+    ).add_to(road_layer)
 
 
-# Draw the selected bounding box on the map.
-if st.session_state.road_bbox is not None:
-    west, south, east, north = map(
-        float,
-        st.session_state.road_bbox.split(","),
-    )
+# ---------------------------------------------------------
+# 5. DRAW THE LAST SEARCHED BOUNDING BOX
+# ---------------------------------------------------------
 
-    folium.Rectangle(
-        bounds=[
-            [south, west],
-            [north, east],
-        ],
-        color="red",
-        weight=2,
-        fill=False,
-        tooltip="Selected Bounding Box",
-    ).add_to(m)
+west, south, east, north = map(
+    float,
+    st.session_state.road_bbox.split(","),
+)
 
-    # Center the map on the selected geographic area.
-    m.fit_bounds([
+folium.Rectangle(
+    bounds=[
         [south, west],
         [north, east],
-    ])
+    ],
+    color="red",
+    weight=2,
+    fill=False,
+    dash_array="5, 5",
+
+    # Prevent the rectangle from blocking road clicks.
+    interactive=False,
+    bubbling_mouse_events=False,
+
+).add_to(road_layer)
 
 
-# Render the Folium map inside the Streamlit application.
-st_folium(
+# ---------------------------------------------------------
+# 6. DISPLAY THE MAP
+# ---------------------------------------------------------
+
+map_data = st_folium(
     m,
     height=550,
     use_container_width=True,
-    returned_objects=[],
+
+    # Keep the same component identifier.
+    key="road_map",
+
+    # Dynamically update the map layer.
+    feature_group_to_add=road_layer,
+
+    # Preserve the last searched map position.
+    center=st.session_state.road_center,
+    zoom=st.session_state.road_zoom,
+
+    # Retrieve only the information we need.
+    returned_objects=[
+        "bounds",
+        "center",
+        "zoom",
+    ],
 )
 
 
 # ---------------------------------------------------------
-# 4. DISPLAY THE ROAD SEGMENTS TABLE
+# 7. SEARCH THE CURRENTLY VISIBLE AREA
+# ---------------------------------------------------------
+
+bounds = map_data.get("bounds")
+
+if st.button(
+    "Search This Area",
+    type="primary",
+    disabled=not bool(bounds),
+):
+    southwest = bounds.get("_southWest")
+    northeast = bounds.get("_northEast")
+
+    if southwest and northeast:
+
+        min_lon = southwest["lng"]
+        min_lat = southwest["lat"]
+
+        max_lon = northeast["lng"]
+        max_lat = northeast["lat"]
+
+        # Validate the selected geographic area.
+        if not (
+            -180 <= min_lon < max_lon <= 180
+            and -90 <= min_lat < max_lat <= 90
+        ):
+            st.error("Invalid map boundaries.")
+
+        else:
+            new_bbox = (
+                f"{min_lon},{min_lat},"
+                f"{max_lon},{max_lat}"
+            )
+
+            try:
+                # Only send a new request when the user
+                # explicitly searches an area.
+                with st.spinner("Searching roads..."):
+                    new_data = get_road_segments(
+                        new_bbox
+                    )
+
+                # Update the session only after a
+                # successful API request.
+                st.session_state.road_data = new_data
+                st.session_state.road_bbox = new_bbox
+
+                # Preserve the selected map position.
+                center = map_data.get("center")
+
+                if center:
+                    st.session_state.road_center = [
+                        center["lat"],
+                        center["lng"],
+                    ]
+
+                zoom = map_data.get("zoom")
+
+                if zoom is not None:
+                    st.session_state.road_zoom = zoom
+
+                st.rerun()
+
+            except requests.RequestException as exc:
+                st.error(f"Search failed: {exc}")
+
+
+# ---------------------------------------------------------
+# 8. DISPLAY BOUNDING BOX COORDINATES
+# ---------------------------------------------------------
+
+with st.expander("Bounding Box Coordinates"):
+    st.write("West:", west)
+    st.write("South:", south)
+    st.write("East:", east)
+    st.write("North:", north)
+
+    st.code(st.session_state.road_bbox)
+
+
+# ---------------------------------------------------------
+# 9. DISPLAY ROAD SEGMENT TABLE
 # ---------------------------------------------------------
 
 st.subheader("Road Segment Records")
 
-# Use the exact same features that were displayed on the map.
 records = [
     feature["properties"]
     for feature in features
 ]
 
 if records:
-    # Convert the list of dictionaries into a table.
     dataframe = pd.DataFrame(records)
 
-    # Display the road segment information.
     st.dataframe(
         dataframe,
         use_container_width=True,
@@ -249,4 +328,13 @@ if records:
     )
 
 else:
-    st.info("No road segments found in the selected area.")
+    st.info(
+        "No road segments found in the selected area."
+    )
+
+
+if len(features) >= PAGE_SIZE:
+    st.warning(
+        "Maximum record limit reached. "
+        "Zoom in and search a smaller area."
+    )
