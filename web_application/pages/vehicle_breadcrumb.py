@@ -316,10 +316,25 @@ def _render_vehicle_breadcrumb(
 
 
 st.title("Vehicle Breadcrumb")
+
 st.caption(
-    "Enter a vehicle and a UTC time range to draw its location-ping trail. "
-    "Pings are grouped into separate trip trails; unmatched pings are shown without connecting lines."
+    "This dataset contains historical vehicle location "
+    "records used to reconstruct vehicle movement over time. "
+    "By selecting a vehicle and a specific time interval, you "
+    "can visualize its recorded trajectory, examine its movement patterns, "
+    "and identify the associated trip."
 )
+
+st.write("")
+st.write("")
+
+st.caption(
+    "Enter a vehicle and a UTC time range to draw its "
+    "location-ping trail. Pings are grouped into separate "
+    "trip trails; unmatched pings are shown without "
+    "connecting lines."
+)
+
 st.caption(
     "Available dataset range (UTC): "
     f"{DATASET_START_TS:%Y-%m-%d %H:%M:%S} to "

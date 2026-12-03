@@ -7,7 +7,10 @@ from typing import Any
 import folium
 import requests
 import streamlit as st
+from branca.element import MacroElement
 from dotenv import load_dotenv
+from folium.plugins import Draw
+from jinja2 import Template
 from streamlit_folium import st_folium
 
 
@@ -25,6 +28,7 @@ if not API_BASE_URL.endswith("/api/v1"):
 
 REQUEST_TIMEOUT = 30
 VEHICLE_PAGE_SIZE = 1000
+DEFAULT_BBOX = "-67.25,18.10,-67.00,18.35"
 
 # Initial zoom level without restricting map navigation.
 DEFAULT_ZOOM = 12
@@ -38,6 +42,27 @@ VEHICLE_MARKER_HTML = """
   </svg>
 </div>
 """
+
+
+class SingleRectangle(MacroElement):
+    """Allow only one temporary rectangle on the map."""
+
+    _template = Template("""
+        {% macro script(this, kwargs) %}
+            var locationMap = {{ this._parent.get_name() }};
+            locationMap.on('draw:drawstart', function(e) {
+                if (e.layerType === 'rectangle') {
+                    var removedLayers = L.layerGroup(
+                        drawnItems.getLayers()
+                    );
+                    drawnItems.clearLayers();
+                    locationMap.fire('draw:deleted', {
+                        layers: removedLayers
+                    });
+                }
+            });
+        {% endmacro %}
+    """)
 
 
 def _get_json(
@@ -60,12 +85,14 @@ def _get_json(
 
 def _fetch_current_location(
     vehicle: dict[str, Any],
+    bbox: str,
 ) -> dict[str, Any] | None:
 
     vehicle_id = vehicle["vehicle_id"]
 
     response = requests.get(
         f"{API_BASE_URL}/vehicles/{vehicle_id}/current-location",
+        params={"bbox": bbox},
         timeout=REQUEST_TIMEOUT,
     )
 
@@ -85,7 +112,7 @@ def _fetch_current_location(
 
 
 @st.cache_data(ttl=60)
-def fetch_latest_vehicle_pings() -> list[dict[str, Any]]:
+def fetch_latest_vehicle_pings(bbox: str) -> list[dict[str, Any]]:
 
     vehicles: list[dict[str, Any]] = []
     offset = 0
@@ -120,7 +147,11 @@ def fetch_latest_vehicle_pings() -> list[dict[str, Any]]:
     # request per vehicle simultaneously.
     with ThreadPoolExecutor(max_workers=8) as executor:
         locations = list(
-            executor.map(_fetch_current_location, vehicles)
+            executor.map(
+                _fetch_current_location,
+                vehicles,
+                [bbox] * len(vehicles),
+            )
         )
 
     return [
@@ -131,6 +162,17 @@ def fetch_latest_vehicle_pings() -> list[dict[str, Any]]:
 
 
 st.title("Latest Vehicle Location Pings")
+
+st.caption(
+    "This dataset displays the most recently recorded geographical "
+    "location of each vehicle. Each record contains information "
+    "such as the vehicle identifier, license plate number, "
+    "timestamp, and recorded speed. You can visualize vehicle"
+    "locations and filter them within a selected geographical region. "
+)
+
+st.write("")
+st.write("")
 
 st.caption(
     "Each marker represents only that vehicle's "
@@ -145,60 +187,108 @@ if st.button("Refresh latest pings"):
 
 st.subheader("Filter by bounding box")
 
-min_lon_col, min_lat_col, max_lon_col, max_lat_col = st.columns(4)
-
-min_lon = min_lon_col.number_input(
-    "Minimum longitude",
-    min_value=-180.0,
-    max_value=180.0,
-    value=-67.25,
-    format="%.6f",
-)
-
-min_lat = min_lat_col.number_input(
-    "Minimum latitude",
-    min_value=-90.0,
-    max_value=90.0,
-    value=18.10,
-    format="%.6f",
-)
-
-max_lon = max_lon_col.number_input(
-    "Maximum longitude",
-    min_value=-180.0,
-    max_value=180.0,
-    value=-67.00,
-    format="%.6f",
-)
-
-max_lat = max_lat_col.number_input(
-    "Maximum latitude",
-    min_value=-90.0,
-    max_value=90.0,
-    value=18.35,
-    format="%.6f",
-)
+if "location_pings_bbox" not in st.session_state:
+    st.session_state.location_pings_bbox = DEFAULT_BBOX
+if "location_pings_map_version" not in st.session_state:
+    st.session_state.location_pings_map_version = 0
 
 
-# Validate bounding box coordinates.
-if min_lon >= max_lon or min_lat >= max_lat:
-    st.error(
-        "Minimum longitude and latitude must be "
-        "less than their maximum values."
+def apply_bbox(west: float, south: float, east: float, north: float) -> None:
+    if not (
+        -180 <= west < east <= 180
+        and -90 <= south < north <= 90
+    ):
+        st.error(
+            "Invalid bounding box. Minimum coordinates "
+            "must be smaller than maximum coordinates "
+            "and within valid geographic ranges."
+        )
+        return
+
+    st.session_state.location_pings_bbox = (
+        f"{west},{south},{east},{north}"
     )
-    st.stop()
+    st.session_state.location_pings_map_version += 1
+    st.rerun()
+
+
+filter_method = st.radio(
+    "Bounding Box Filter Method",
+    options=[
+        "Draw Bounding Box",
+        "Enter Coordinates",
+    ],
+    horizontal=True,
+)
+
+bbox = st.session_state.location_pings_bbox
+west, south, east, north = map(float, bbox.split(","))
+
+if filter_method == "Enter Coordinates":
+    with st.form(
+        key=(
+            "location_pings_coordinate_form_"
+            f"{st.session_state.location_pings_map_version}"
+        )
+    ):
+        st.subheader("Bounding Box Coordinates")
+        col1, col2 = st.columns(2)
+
+        with col1:
+            input_west = st.number_input(
+                "Minimum Longitude (West)",
+                min_value=-180.0,
+                max_value=180.0,
+                value=west,
+                format="%.8f",
+                step=0.001,
+            )
+            input_south = st.number_input(
+                "Minimum Latitude (South)",
+                min_value=-90.0,
+                max_value=90.0,
+                value=south,
+                format="%.8f",
+                step=0.001,
+            )
+
+        with col2:
+            input_east = st.number_input(
+                "Maximum Longitude (East)",
+                min_value=-180.0,
+                max_value=180.0,
+                value=east,
+                format="%.8f",
+                step=0.001,
+            )
+            input_north = st.number_input(
+                "Maximum Latitude (North)",
+                min_value=-90.0,
+                max_value=90.0,
+                value=north,
+                format="%.8f",
+                step=0.001,
+            )
+
+        submitted = st.form_submit_button(
+            "Apply Coordinate Filter",
+            type="primary",
+        )
+
+    if submitted:
+        apply_bbox(input_west, input_south, input_east, input_north)
 
 
 # Retrieve the latest recorded ping for each vehicle.
 try:
-    latest_pings = fetch_latest_vehicle_pings()
+    latest_pings = fetch_latest_vehicle_pings(bbox)
 
 except (requests.RequestException, ValueError) as exc:
     st.error(f"Could not load latest vehicle pings: {exc}")
     st.stop()
 
 
-# Filter the latest vehicle pings using the selected bbox.
+# The API has already filtered each vehicle's latest ping by the bbox.
 visible_pings = []
 
 for ping in latest_pings:
@@ -208,8 +298,6 @@ for ping in latest_pings:
     if (
         isinstance(coordinates, list)
         and len(coordinates) >= 2
-        and min_lon <= coordinates[0] <= max_lon
-        and min_lat <= coordinates[1] <= max_lat
     ):
 
         # GeoJSON uses [lon, lat].
@@ -219,7 +307,7 @@ for ping in latest_pings:
                 "vehicle_id": ping["vehicle_id"],
                 "plate_number": ping["plate_number"],
                 "ping_id": ping["ping_id"],
-                "timestamp": ping["last_ts"],
+                "ts": ping["last_ts"].replace("T", " ").rstrip("Z"),
                 "speed_kph": ping["speed_kph"],
                 "longitude": coordinates[0],
                 "latitude": coordinates[1],
@@ -229,8 +317,8 @@ for ping in latest_pings:
 
 # Calculate the initial map center from the selected bbox.
 map_center = [
-    (min_lat + max_lat) / 2,
-    (min_lon + max_lon) / 2,
+    (south + north) / 2,
+    (west + east) / 2,
 ]
 
 
@@ -241,17 +329,76 @@ vehicle_map = folium.Map(
     control_scale=True,
 )
 
+folium.Rectangle(
+    bounds=[[south, west], [north, east]],
+    color="red",
+    weight=2,
+    fill=False,
+    dash_array="5, 5",
+    interactive=False,
+    bubbling_mouse_events=False,
+).add_to(vehicle_map)
+vehicle_map.fit_bounds([[south, west], [north, east]], padding=(20, 20))
+
+if filter_method == "Draw Bounding Box":
+    st.info(
+        "Select the rectangle tool on the map, draw your desired area, "
+        "and press Search Drawn Area. To change your selection, "
+        "press the rectangle tool again."
+    )
+
+    Draw(
+        export=False,
+        position="topleft",
+        draw_options={
+            "polyline": False,
+            "polygon": False,
+            "circle": False,
+            "marker": False,
+            "circlemarker": False,
+            "rectangle": {
+                "shapeOptions": {
+                    "color": "green",
+                    "weight": 3,
+                    "fill": False,
+                },
+            },
+        },
+        edit_options={
+            "edit": False,
+            "remove": False,
+        },
+    ).add_to(vehicle_map)
+    SingleRectangle().add_to(vehicle_map)
+
 
 # Display each vehicle's latest ping as a marker.
 for ping in visible_pings:
 
+    vehicle_id = html.escape(str(ping["vehicle_id"]))
+    plate_number = html.escape(str(ping["plate_number"]))
+    ping_id = html.escape(str(ping["ping_id"]))
+    timestamp = html.escape(str(ping["ts"]))
+    speed_kph = html.escape(str(ping["speed_kph"]))
+
+    tooltip = folium.Tooltip(
+        (
+            f"<b>Vehicle ID:</b> {vehicle_id}<br>"
+            f"<b>Plate Number:</b> {plate_number}<br>"
+            f"<b>Ping ID:</b> {ping_id}<br>"
+            f"<b>Time Stamp:</b> {timestamp}<br>"
+            f"<b>Speed kph:</b> {speed_kph} km/h"
+        ),
+        sticky=False,
+    )
+
     popup = folium.Popup(
         (
-            f"<b>Vehicle:</b> {html.escape(str(ping['vehicle_id']))} "
-            f"({html.escape(str(ping['plate_number']))})<br>"
-            f"<b>Ping ID:</b> {html.escape(str(ping['ping_id']))}<br>"
-            f"<b>Timestamp:</b> {html.escape(str(ping['timestamp']))}<br>"
-            f"<b>Speed:</b> {html.escape(str(ping['speed_kph']))} km/h"
+            f"<b>Vehicle ID:</b> {vehicle_id}<br>"
+            f"<b>Plate Number:</b> {plate_number}<br>"
+            f"<b>Ping ID:</b> {ping_id}<br>"
+            f"<b>Time Stamp:</b> {timestamp}<br>"
+            f"<b>Speed kph:</b> {speed_kph} km/h"
         ),
         max_width=320,
     )
@@ -261,10 +408,7 @@ for ping in visible_pings:
             ping["latitude"],
             ping["longitude"],
         ],
-        tooltip=(
-            f"Vehicle {ping['vehicle_id']} - "
-            f"{ping['plate_number']}"
-        ),
+        tooltip=tooltip,
         popup=popup,
         icon=folium.DivIcon(
             html=VEHICLE_MARKER_HTML,
@@ -276,12 +420,48 @@ for ping in visible_pings:
 
 
 # Display the interactive map.
-st_folium(
+map_data = st_folium(
     vehicle_map,
     width="stretch",
     height=600,
+    key=(
+        f"location_pings_map_{filter_method}_"
+        f"{st.session_state.location_pings_map_version}"
+    ),
+    returned_objects=(
+        ["all_drawings"]
+        if filter_method == "Draw Bounding Box"
+        else []
+    ),
 )
 
+if filter_method == "Draw Bounding Box":
+    drawings = map_data.get("all_drawings") or []
+    if st.button(
+        "Search Drawn Area",
+        type="primary",
+        disabled=not bool(drawings),
+    ):
+        geometry = drawings[-1].get("geometry", {})
+        if geometry.get("type") == "Polygon":
+            coordinates = geometry["coordinates"][0]
+            longitudes = [point[0] for point in coordinates]
+            latitudes = [point[1] for point in coordinates]
+            apply_bbox(
+                min(longitudes),
+                min(latitudes),
+                max(longitudes),
+                max(latitudes),
+            )
+        else:
+            st.error("Please draw a valid rectangle.")
+
+with st.expander("Active Bounding Box Coordinates"):
+    st.write("West:", west)
+    st.write("South:", south)
+    st.write("East:", east)
+    st.write("North:", north)
+    st.code(st.session_state.location_pings_bbox)
 
 # Display the same vehicle records shown on the map.
 st.subheader(
@@ -292,4 +472,8 @@ st.dataframe(
     visible_pings,
     width="stretch",
     hide_index=True,
+    column_config={
+        "ts": st.column_config.TextColumn("Time Stamp"),
+        "speed_kph": st.column_config.NumberColumn("Speed kph"),
+    },
 )

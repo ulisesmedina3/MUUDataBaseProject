@@ -70,6 +70,17 @@ class SingleRectangle(MacroElement):
 
 st.title("Road Segments")
 
+st.caption(
+    "This dataset represents the road network, including " 
+    "street names, speed limits, traffic directions, and "
+    "geographical coordinates. You can explore individual "
+    "road segments through an interactive map and apply geographical "
+    "and road-specific filters to narrow down the displayed results."
+    )
+
+st.write("")
+st.write("")
+
 st.write(
     "Draw a rectangle on the map or manually enter "
     "coordinates to filter road segments."
