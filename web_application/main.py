@@ -14,10 +14,17 @@ content_pages = [
 signup_page = st.Page("pages/sign_up.py", title="Sign Up", url_path="signup")
 
 if st.session_state.get("logged_in", False):
+    navigation_pages = [landing_page, *content_pages]
+    navigation = st.navigation(navigation_pages, position="hidden")
+
     username = st.session_state.get("username")
     if username:
         st.sidebar.subheader(username)
-    st.navigation([landing_page, *content_pages], position="sidebar").run()
+
+    for page in navigation_pages:
+        st.sidebar.page_link(page, label=page.title)
+
+    navigation.run()
 else:
     st.navigation(
         [landing_page, login_page, *content_pages, signup_page],

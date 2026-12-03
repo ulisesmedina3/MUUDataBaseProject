@@ -314,14 +314,29 @@ def delete_vehicle(connection: Any, vehicle_id: int) -> dict[str, Any]:
     }
 
 
-def get_current_location(connection: Any, vehicle_id: int) -> dict[str, Any] | None:
+def get_current_location(
+    connection: Any,
+    vehicle_id: int,
+    bbox: tuple[float, float, float, float] | None = None,
+) -> dict[str, Any] | None:
+    bbox_select = ""
+    parameters: list[Any] = [vehicle_id]
+    if bbox is not None:
+        bbox_select = """,
+               ST_Intersects(
+                   lp.geom,
+                   ST_MakeEnvelope(%s, %s, %s, %s, 4326)
+               )"""
+        parameters = [*bbox, vehicle_id]
+
     with connection.cursor() as cursor:
         cursor.execute(
-            """
+            f"""
             SELECT v.vehicle_id, v.plate_number, vs.name,
                    vk.name, ft.name, vt.emissions_rating,
                    lp.ping_id, lp.ts, ST_AsGeoJSON(lp.geom),
                    lp.speed_kph, lp.heading_deg
+                   {bbox_select}
             FROM vehicle AS v
             LEFT JOIN vehicle_status AS vs
               ON vs.vehicle_status_id = v.vehicle_status_id
@@ -340,13 +355,13 @@ def get_current_location(connection: Any, vehicle_id: int) -> dict[str, Any] | N
             ) AS lp ON TRUE
             WHERE v.vehicle_id = %s
             """,
-            (vehicle_id,),
+            parameters,
         )
         row = cursor.fetchone()
 
     if row is None:
         raise VehicleNotFoundError
-    if row[7] is None:
+    if row[7] is None or (bbox is not None and not row[11]):
         return None
 
     return {
