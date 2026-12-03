@@ -22,6 +22,7 @@ from api.v1.dao.location_ping import (
     update_location_ping,
     delete_location_ping,
     get_vehicle_pings,
+    get_daily_ping_count,
 )
 
 
@@ -192,6 +193,22 @@ def get_location_ping_route(
         "count": count,
     }
 
+
+@router.get("/daily-count")
+def get_daily_ping_count_route(request: Request):
+
+    pool, connection = _get_connection(request)
+
+    try:
+        items = get_daily_ping_count(connection)
+
+    finally:
+        pool.putconn(connection)
+
+    return {
+        "items": items,
+        "count": len(items),
+    }
 
 @router.get("/{ping_id}")
 def get_location_ping_by_id_route(

@@ -454,3 +454,32 @@ def get_vehicle_pings(
     ]
 
     return location_pings, count
+
+    
+
+    # GET DAILY PING COUNT
+
+def get_daily_ping_count(
+    connection: Any,
+) -> list[dict[str, Any]]:
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT
+                (ts AT TIME ZONE 'UTC')::date AS ping_date,
+                COUNT(*) AS ping_count
+            FROM location_ping
+            GROUP BY ping_date
+            ORDER BY ping_date ASC
+            """
+        )
+        rows = cursor.fetchall()
+
+    return [
+        {
+            "date": row[0].isoformat(),
+            "ping_count": row[1],
+        }
+        for row in rows
+    ]
