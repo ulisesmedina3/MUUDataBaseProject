@@ -19,6 +19,7 @@ from api.v1.dao.vehicle import (
     get_vehicles,
     update_vehicle,
 )
+from api.v1.handler.location_ping import parse_bbox
 
 
 class VehicleCreate(BaseModel):
@@ -206,12 +207,21 @@ def delete_vehicle_route(request: Request, vehicle_id: str):
 
 
 @router.get("/{vehicle_id}/current-location", status_code=200)
-def current_location_route(request: Request, vehicle_id: str):
+def current_location_route(
+    request: Request,
+    vehicle_id: str,
+    bbox: str | None = None,
+):
     vehicle_id = _parse_id(vehicle_id)
+    bbox_values = parse_bbox(bbox)
     pool, connection = _get_connection(request)
     try:
         try:
-            location = get_current_location(connection, vehicle_id)
+            location = get_current_location(
+                connection,
+                vehicle_id,
+                bbox_values,
+            )
         except VehicleNotFoundError as exc:
             raise HTTPException(status_code=404, detail="vehicle_id does not exist") from exc
     finally:

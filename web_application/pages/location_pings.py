@@ -25,6 +25,7 @@ if not API_BASE_URL.endswith("/api/v1"):
 
 REQUEST_TIMEOUT = 30
 VEHICLE_PAGE_SIZE = 1000
+DEFAULT_BBOX = "-67.25,18.10,-67.00,18.35"
 
 # Initial zoom level without restricting map navigation.
 DEFAULT_ZOOM = 12
@@ -60,12 +61,14 @@ def _get_json(
 
 def _fetch_current_location(
     vehicle: dict[str, Any],
+    bbox: str,
 ) -> dict[str, Any] | None:
 
     vehicle_id = vehicle["vehicle_id"]
 
     response = requests.get(
         f"{API_BASE_URL}/vehicles/{vehicle_id}/current-location",
+        params={"bbox": bbox},
         timeout=REQUEST_TIMEOUT,
     )
 
@@ -85,7 +88,7 @@ def _fetch_current_location(
 
 
 @st.cache_data(ttl=60)
-def fetch_latest_vehicle_pings() -> list[dict[str, Any]]:
+def fetch_latest_vehicle_pings(bbox: str) -> list[dict[str, Any]]:
 
     vehicles: list[dict[str, Any]] = []
     offset = 0
@@ -120,7 +123,11 @@ def fetch_latest_vehicle_pings() -> list[dict[str, Any]]:
     # request per vehicle simultaneously.
     with ThreadPoolExecutor(max_workers=8) as executor:
         locations = list(
-            executor.map(_fetch_current_location, vehicles)
+            executor.map(
+                _fetch_current_location,
+                vehicles,
+                [bbox] * len(vehicles),
+            )
         )
 
     return [
@@ -145,60 +152,76 @@ if st.button("Refresh latest pings"):
 
 st.subheader("Filter by bounding box")
 
-min_lon_col, min_lat_col, max_lon_col, max_lat_col = st.columns(4)
+if "location_pings_bbox" not in st.session_state:
+    st.session_state.location_pings_bbox = DEFAULT_BBOX
 
-min_lon = min_lon_col.number_input(
-    "Minimum longitude",
-    min_value=-180.0,
-    max_value=180.0,
-    value=-67.25,
-    format="%.6f",
+west, south, east, north = map(
+    float, st.session_state.location_pings_bbox.split(",")
 )
 
-min_lat = min_lat_col.number_input(
-    "Minimum latitude",
-    min_value=-90.0,
-    max_value=90.0,
-    value=18.10,
-    format="%.6f",
-)
+with st.form("location_pings_bbox_form"):
+    min_lon_col, min_lat_col, max_lon_col, max_lat_col = st.columns(4)
 
-max_lon = max_lon_col.number_input(
-    "Maximum longitude",
-    min_value=-180.0,
-    max_value=180.0,
-    value=-67.00,
-    format="%.6f",
-)
-
-max_lat = max_lat_col.number_input(
-    "Maximum latitude",
-    min_value=-90.0,
-    max_value=90.0,
-    value=18.35,
-    format="%.6f",
-)
-
-
-# Validate bounding box coordinates.
-if min_lon >= max_lon or min_lat >= max_lat:
-    st.error(
-        "Minimum longitude and latitude must be "
-        "less than their maximum values."
+    min_lon = min_lon_col.number_input(
+        "Minimum longitude",
+        min_value=-180.0,
+        max_value=180.0,
+        value=west,
+        format="%.6f",
     )
-    st.stop()
+
+    min_lat = min_lat_col.number_input(
+        "Minimum latitude",
+        min_value=-90.0,
+        max_value=90.0,
+        value=south,
+        format="%.6f",
+    )
+
+    max_lon = max_lon_col.number_input(
+        "Maximum longitude",
+        min_value=-180.0,
+        max_value=180.0,
+        value=east,
+        format="%.6f",
+    )
+
+    max_lat = max_lat_col.number_input(
+        "Maximum latitude",
+        min_value=-90.0,
+        max_value=90.0,
+        value=north,
+        format="%.6f",
+    )
+
+    submitted = st.form_submit_button("Search Bounding Box", type="primary")
+
+if submitted:
+    if min_lon >= max_lon or min_lat >= max_lat:
+        st.error(
+            "Minimum longitude and latitude must be "
+            "less than their maximum values."
+        )
+    else:
+        st.session_state.location_pings_bbox = (
+            f"{min_lon},{min_lat},{max_lon},{max_lat}"
+        )
+        st.rerun()
+
+bbox = st.session_state.location_pings_bbox
+west, south, east, north = map(float, bbox.split(","))
 
 
 # Retrieve the latest recorded ping for each vehicle.
 try:
-    latest_pings = fetch_latest_vehicle_pings()
+    latest_pings = fetch_latest_vehicle_pings(bbox)
 
 except (requests.RequestException, ValueError) as exc:
     st.error(f"Could not load latest vehicle pings: {exc}")
     st.stop()
 
 
-# Filter the latest vehicle pings using the selected bbox.
+# The API has already filtered each vehicle's latest ping by the bbox.
 visible_pings = []
 
 for ping in latest_pings:
@@ -208,8 +231,6 @@ for ping in latest_pings:
     if (
         isinstance(coordinates, list)
         and len(coordinates) >= 2
-        and min_lon <= coordinates[0] <= max_lon
-        and min_lat <= coordinates[1] <= max_lat
     ):
 
         # GeoJSON uses [lon, lat].
@@ -240,6 +261,17 @@ vehicle_map = folium.Map(
     zoom_start=DEFAULT_ZOOM,
     control_scale=True,
 )
+
+folium.Rectangle(
+    bounds=[[south, west], [north, east]],
+    color="red",
+    weight=2,
+    fill=False,
+    dash_array="5, 5",
+    interactive=False,
+    bubbling_mouse_events=False,
+).add_to(vehicle_map)
+vehicle_map.fit_bounds([[south, west], [north, east]], padding=(20, 20))
 
 
 # Display each vehicle's latest ping as a marker.
