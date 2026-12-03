@@ -1,23 +1,17 @@
 import streamlit as st
-import folium
 
-from streamlit_folium import st_folium
-# streamlit run main.py
-st.write("Lmao")
+st.set_page_config(page_title="MUU Data Portal")
 
-m = folium.Map(location=[18.209356, -67.141008], zoom_start=16)
+pages = [
+    st.Page("pages/home_page.py", title="Home", default=True),
+    st.Page("pages/parking_area.py", title="Parking Areas"),
+    st.Page("pages/road_segments.py", title="Road Segments"),
+    st.Page("pages/location_pings.py", title="Location Pings"),
+    st.Page("pages/vehicle_breadcrumb.py", title="Vehicle Breadcrumb"),
+    st.Page("pages/sign_up.py", title="Sign Up", url_path="signup"),
+]
 
-folium.Polygon(
-    locations=[
-        [18.205, -67.145],
-        [18.207, -67.135],
-        [18.198, -67.132],
-        [18.195, -67.142]
-    ],
-    color="blue",
-    fill=True,
-    fill_opacity=0.25).add_to(m)
-
-# This renders the map
-st_data = st_folium(m, width=725)
-
+if st.session_state.get("logged_in", False):
+    st.navigation(pages, position="sidebar").run()
+else:
+    st.navigation(pages, position="hidden").run()
