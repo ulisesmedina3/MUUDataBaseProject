@@ -44,3 +44,31 @@ class UserDAO:
             username=row[1],
             created_at=row[2],
         )
+
+    @staticmethod
+    def get_user_for_login(
+        connection: Any,
+        username: str,
+    ) -> tuple[User, str] | None:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT user_id, username, password_hash, created_at
+                FROM users
+                WHERE username = %s
+                """,
+                (username,),
+            )
+            row = cursor.fetchone()
+
+        if row is None:
+            return None
+
+        return (
+            User(
+                user_id=row[0],
+                username=row[1],
+                created_at=row[3],
+            ),
+            row[2],
+        )
