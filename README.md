@@ -182,3 +182,18 @@ appear. The repository currently has no checked-in automated test suite.
 Parquet data from `phase1_official_dataset` in dependency order. Only run it
 against a database intended for initial data loading; it requires the database
 environment variables listed above.
+
+## Login users table
+
+To create the login table separately, configure the database environment
+variables in `.env`, then run this from the repository root:
+
+```powershell
+py ETL/create_users_table.py
+```
+
+The script creates a `users` table with a unique username, a `password_hash`
+column, and a creation timestamp. Store only a securely generated password hash
+(for example, Argon2id or bcrypt) in `password_hash`; never store plaintext
+passwords. This script creates the table only—it does not create user accounts
+or implement login and password verification.
