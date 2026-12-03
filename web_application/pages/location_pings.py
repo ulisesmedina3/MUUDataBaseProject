@@ -296,7 +296,7 @@ for ping in latest_pings:
                 "vehicle_id": ping["vehicle_id"],
                 "plate_number": ping["plate_number"],
                 "ping_id": ping["ping_id"],
-                "ts": ping["last_ts"],
+                "ts": ping["last_ts"].replace("T", " ").rstrip("Z"),
                 "speed_kph": ping["speed_kph"],
                 "longitude": coordinates[0],
                 "latitude": coordinates[1],
@@ -375,8 +375,8 @@ for ping in visible_pings:
             f"<b>Vehicle ID:</b> {vehicle_id}<br>"
             f"<b>Plate Number:</b> {plate_number}<br>"
             f"<b>Ping ID:</b> {ping_id}<br>"
-            f"<b>ts:</b> {timestamp}<br>"
-            f"<b>speed_kph:</b> {speed_kph} km/h"
+            f"<b>Time Stamp:</b> {timestamp}<br>"
+            f"<b>Speed kph:</b> {speed_kph} km/h"
         ),
         sticky=False,
     )
@@ -386,8 +386,8 @@ for ping in visible_pings:
             f"<b>Vehicle ID:</b> {vehicle_id}<br>"
             f"<b>Plate Number:</b> {plate_number}<br>"
             f"<b>Ping ID:</b> {ping_id}<br>"
-            f"<b>ts:</b> {timestamp}<br>"
-            f"<b>speed_kph:</b> {speed_kph} km/h"
+            f"<b>Time Stamp:</b> {timestamp}<br>"
+            f"<b>Speed kph:</b> {speed_kph} km/h"
         ),
         max_width=320,
     )
@@ -461,4 +461,8 @@ st.dataframe(
     visible_pings,
     width="stretch",
     hide_index=True,
+    column_config={
+        "ts": st.column_config.TextColumn("Time Stamp"),
+        "speed_kph": st.column_config.NumberColumn("Speed kph"),
+    },
 )
