@@ -13,5 +13,5 @@ with st.form("login_form"):
 
 if submitted:
     st.session_state["logged_in"] = True
-    st.switch_page("pages/location_pings.py")
+    st.switch_page("pages/landing_page.py")
     st.info("Login is a placeholder and is not connected to authentication yet.")
