@@ -290,7 +290,7 @@ class ParkingAreaDAO:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT parking_area_id, ST_AsGeoJSON(geom)
+                SELECT parking_area_id, name, capacity, ST_AsGeoJSON(geom)
                 FROM parking_area
                 ORDER BY parking_area_id
                 """,
@@ -300,7 +300,9 @@ class ParkingAreaDAO:
         return [
             {
                 "parking_area_id": row[0],
-                "geom": json.loads(row[1]) if row[1] is not None else None,
+                "name": row[1],
+                "capacity": row[2],
+                "geom": json.loads(row[3]) if row[3] is not None else None,
             }
             for row in rows
         ]
